@@ -1,0 +1,4 @@
+{
+  "name": "glovo-mcp",
+  "description": "Universal dual-mode (API + Browser) Glovo MCP server with real synced baskets, auto-refreshing tokens, rich product search with photos, and guarded checkout."
+}

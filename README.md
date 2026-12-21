@@ -34,7 +34,17 @@
 
 ## Быстрая установка (60 секунд)
 
-### 1. Клонируйте репозиторий и установите зависимости
+### Вариант A: Как Antigravity Plugin (рекомендуется!)
+Репозиторий уже оформлен как нативный плагин Antigravity (`plugin.json` + `mcp_config.json` + `rules/AGENTS.md` + `skills/glovo-assistant/SKILL.md`):
+
+```bash
+git clone <YOUR_REPO_URL> ~/.gemini/config/plugins/glovo-mcp
+cd ~/.gemini/config/plugins/glovo-mcp
+npm install --no-save playwright-core
+```
+После этого плагин **glovo-mcp** появится в разделе **Plugins** в Antigravity и автоматически подключит MCP-сервер, скилл и правила!
+
+### Вариант B: Вручную как отдельный MCP-сервер
 Требуются `python3`, `nodejs`, `npm` и `chromium`:
 
 ```bash
@@ -49,7 +59,7 @@ mkdir -p ~/.gemini/config/skills/glovo-assistant
 cp skills/glovo-assistant/SKILL.md ~/.gemini/config/skills/glovo-assistant/SKILL.md
 ```
 
-### 2. Добавьте сервер в `~/.gemini/config/mcp_config.json`
+И добавьте сервер в `~/.gemini/config/mcp_config.json`:
 ```json
 {
   "mcpServers": {

@@ -38,7 +38,7 @@
 Репозиторий уже оформлен как нативный плагин Antigravity (`plugin.json` + `mcp_config.json` + `rules/AGENTS.md` + `skills/glovo-assistant/SKILL.md`):
 
 ```bash
-git clone <YOUR_REPO_URL> ~/.gemini/config/plugins/glovo-mcp
+git clone https://github.com/Aleksandr6669/glovo-mcp.git ~/.gemini/config/plugins/glovo-mcp
 cd ~/.gemini/config/plugins/glovo-mcp
 npm install --no-save playwright-core
 ```
@@ -48,7 +48,7 @@ npm install --no-save playwright-core
 Требуются `python3`, `nodejs`, `npm` и `chromium`:
 
 ```bash
-git clone <YOUR_REPO_URL> ~/.gemini/config/mcp-servers/glovo
+git clone https://github.com/Aleksandr6669/glovo-mcp.git ~/.gemini/config/mcp-servers/glovo
 cd ~/.gemini/config/mcp-servers/glovo
 npm install --no-save playwright-core
 ```

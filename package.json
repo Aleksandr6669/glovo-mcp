@@ -1,0 +1,10 @@
+{
+  "name": "glovo-mcp-server",
+  "version": "2.2.0",
+  "description": "Universal dual-mode (API + Chromium) MCP server for Glovo with real synced baskets, auto-refreshing tokens, rich product search with photos, and guarded checkout.",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}

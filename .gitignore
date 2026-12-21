@@ -1,0 +1,11 @@
+# Personal session, tokens, and persistent browser profile — NEVER commit!
+tokens.json
+session.json
+env_export.json
+cart.json
+browser-profile/
+node_modules/
+*.png
+.env
+__pycache__/
+*.pyc

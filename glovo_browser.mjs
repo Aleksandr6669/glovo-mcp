@@ -125,16 +125,44 @@ async function launchBrowser() {
   return { context: ctx, loc };
 }
 
+const POPUP_BUTTON_SELECTORS = [
+  "#onetrust-accept-btn-handler",
+  // Cookie consent (UK, RU, EN, PL, ES, RO, IT, PT)
+  "Прийняти", "Принять", "Принять все", "Accept", "Accept all", "Akceptuj", "Aceptar", "Acceptă", "Accetta", "Aceitar",
+  // Age verification 18+ (UK, RU, EN, PL, ES)
+  "Мені вже виповнилось 18", "Так, мені 18", "Підтвердити вік",
+  "Мне уже исполнилось 18", "Да, мне 18", "Мне есть 18", "Подтвердить возраст",
+  "I am over 18", "I'm 18+", "Yes, I am 18", "Confirm age",
+  "Mam ukończone 18 lat", "Soy mayor de 18",
+].map((s) => (s.startsWith("#") ? s : `button:has-text("${s}")`));
+
+const CHECKOUT_PAY_BUTTONS = [
+  // RU
+  "Оплатить заказ", "Оплата заказа", "Подтвердить заказ", "Оплатить",
+  // UK
+  "Оплатити замовлення", "Оплата замовлення", "Підтвердити замовлення", "Оплатити",
+  // EN
+  "Pay for order", "Confirm and pay", "Confirm order", "Place order", "Pay",
+  // PL / ES / RO / IT / PT
+  "Zapłać i zamów", "Zamów i zapłać", "Potwierdź zamówienie", "Zapłać",
+  "Confirmar y pagar", "Pagar pedido", "Confirmar pedido", "Pagar",
+  "Plătește comanda", "Confirmă comanda", "Plătește",
+  "Conferma e paga", "Paga ordine", "Paga",
+  "Confirmar e pagar",
+];
+
+const ADDRESS_CONFIRM_BUTTONS = [
+  "Все верно", "Всё верно", "Все вірно", "Усе вірно",
+  "Everything is correct", "Yes, that's right", "That's right",
+  "Wszystko się zgadza", "Todo correcto", "Totul este corect",
+];
+
+function buttonSelectorFromTexts(texts) {
+  return texts.map((t) => `button:has-text("${t}")`).join(", ");
+}
+
 async function dismissPopups(page) {
-  const selectors = [
-    "#onetrust-accept-btn-handler",
-    'button:has-text("Прийняти")',
-    'button:has-text("Accept")',
-    'button:has-text("Мені вже виповнилось 18")',
-    'button:has-text("Так, мені 18")',
-    'button:has-text("Підтвердити вік")',
-  ];
-  for (const sel of selectors) {
+  for (const sel of POPUP_BUTTON_SELECTORS) {
     const loc = page.locator(sel).first();
     if ((await loc.count()) > 0 && (await loc.isVisible().catch(() => false))) {
       await loc.click().catch(() => {});
@@ -488,19 +516,16 @@ const arg4 = process.argv[6] || "";
         if (confirmFlag !== "CONFIRM") {
           console.log(JSON.stringify({ ok: false, error: "Safety guard: must pass explicit CONFIRM flag." }));
         } else {
-          const finalBtn = page
-            .locator('button:has-text("Оплатить заказ"), button:has-text("Оплатить"), button:has-text("Оплата замовлення"), button:has-text("Оплатити"), button:has-text("Підтвердити замовлення"), button:has-text("Подтвердить заказ"), button:has-text("Pay"), button:has-text("Confirm order")')
-            .last();
+          const finalBtn = page.locator(buttonSelectorFromTexts(CHECKOUT_PAY_BUTTONS)).last();
           if ((await finalBtn.count()) === 0) {
             console.log(JSON.stringify({ ok: false, error: "Final pay/confirm button not found on checkout page.", url: page.url(), buttons }));
           } else {
             const btnText = await finalBtn.innerText().catch(() => "");
             await finalBtn.click();
             await page.waitForTimeout(3000);
-            const confirmAddrBtn = page
-              .locator('button:has-text("Все верно"), button:has-text("Всё верно"), button:has-text("Все вірно")')
-              .first();
-            if ((await confirmAddrBtn.count()) > 0) {
+            await dismissPopups(page);
+            const confirmAddrBtn = page.locator(buttonSelectorFromTexts(ADDRESS_CONFIRM_BUTTONS)).first();
+            if ((await confirmAddrBtn.count()) > 0 && (await confirmAddrBtn.isVisible().catch(() => false))) {
               await confirmAddrBtn.click().catch(() => {});
               await page.waitForTimeout(8000);
             } else {

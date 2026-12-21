@@ -489,14 +489,23 @@ const arg4 = process.argv[6] || "";
           console.log(JSON.stringify({ ok: false, error: "Safety guard: must pass explicit CONFIRM flag." }));
         } else {
           const finalBtn = page
-            .locator('button:has-text("Оплата замовлення"), button:has-text("Оплатити"), button:has-text("Підтвердити замовлення"), button:has-text("Подтвердить заказ"), button:has-text("Pay"), button:has-text("Confirm order")')
+            .locator('button:has-text("Оплатить заказ"), button:has-text("Оплатить"), button:has-text("Оплата замовлення"), button:has-text("Оплатити"), button:has-text("Підтвердити замовлення"), button:has-text("Подтвердить заказ"), button:has-text("Pay"), button:has-text("Confirm order")')
             .last();
           if ((await finalBtn.count()) === 0) {
             console.log(JSON.stringify({ ok: false, error: "Final pay/confirm button not found on checkout page.", url: page.url(), buttons }));
           } else {
             const btnText = await finalBtn.innerText().catch(() => "");
             await finalBtn.click();
-            await page.waitForTimeout(8000);
+            await page.waitForTimeout(3000);
+            const confirmAddrBtn = page
+              .locator('button:has-text("Все верно"), button:has-text("Всё верно"), button:has-text("Все вірно")')
+              .first();
+            if ((await confirmAddrBtn.count()) > 0) {
+              await confirmAddrBtn.click().catch(() => {});
+              await page.waitForTimeout(8000);
+            } else {
+              await page.waitForTimeout(5000);
+            }
             await page.screenshot({ path: CHECKOUT_RESULT_PNG });
             const resultText = await page.evaluate(() => document.body.innerText.slice(0, 2500));
             console.log(

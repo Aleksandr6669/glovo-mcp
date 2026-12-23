@@ -72,13 +72,53 @@ function decodeJwtPayload(token) {
   }
 }
 
+async function ensureSeededInBrowser(context, refreshToken, deviceUrn, deliveryAddress, accessToken, overwrite = false) {
+  const expires = Math.floor(Date.now() / 1000) + 86400 * 365;
+  const farFutureMs = String(Date.now() + 86400000 * 3650);
+  const cookiesToAdd = [];
+
+  if (deliveryAddress) {
+    const val = typeof deliveryAddress === "string" ? deliveryAddress : encodeURIComponent(JSON.stringify(deliveryAddress));
+    cookiesToAdd.push({ name: "glovo_delivery_address", value: val, domain: ".glovoapp.com", path: "/", expires });
+  }
+
+  // Glovo web app only triggers /oauth/refresh if glovo_auth_info cookie is present
+  const existingCookies = await context.cookies("https://glovoapp.com").catch(() => []);
+  if (!existingCookies.some((c) => c.name === "glovo_auth_info") && accessToken) {
+    cookiesToAdd.push({
+      name: "glovo_auth_info",
+      value: encodeURIComponent(JSON.stringify({ accessToken })),
+      domain: ".glovoapp.com",
+      path: "/",
+      expires,
+      httpOnly: false,
+      secure: true,
+      sameSite: "Lax",
+    });
+  }
+  if (cookiesToAdd.length) {
+    await context.addCookies(cookiesToAdd);
+  }
+
+  await context.addInitScript(
+    ({ rt, urn, expMs, force }) => {
+      if (rt && (force || !localStorage.getItem("glovo_refresh_token"))) {
+        localStorage.setItem("glovo_refresh_token", JSON.stringify(rt));
+        localStorage.setItem("__storejs_expire_mixin_glovo_refresh_token", expMs);
+      }
+      if (urn && (force || !localStorage.getItem("glv_device"))) {
+        localStorage.setItem("glv_device", JSON.stringify({ fingerprintsExpirationTime: Date.now() + 86400000 * 30, urn }));
+        localStorage.setItem("__storejs_expire_mixin_glv_device", expMs);
+      }
+    },
+    { rt: refreshToken, urn: deviceUrn, expMs: farFutureMs, force: overwrite }
+  );
+}
+
 async function bootstrapFromEnvIfNeeded(context) {
   const rawEnv = process.env.GLOVO_SESSION || "";
   const rawRefresh = process.env.GLOVO_REFRESH_TOKEN || "";
   if (!rawEnv && !rawRefresh) return;
-
-  const marker = path.join(PROFILE_DIR, ".env_bootstrapped");
-  if (fs.existsSync(marker) && fs.existsSync(TOKENS_FILE)) return;
 
   let cfg = {};
   if (rawEnv) {
@@ -87,29 +127,17 @@ async function bootstrapFromEnvIfNeeded(context) {
   const refreshToken = cfg.refreshToken || rawRefresh;
   if (!refreshToken) return;
 
+  const marker = path.join(PROFILE_DIR, ".env_bootstrapped");
+  const prevMarker = fs.existsSync(marker) ? fs.readFileSync(marker, "utf-8").trim() : "";
+  // Re-bootstrap if GLOVO_SESSION's refreshToken changed (e.g. user pasted a new session)
+  if (prevMarker === refreshToken && fs.existsSync(TOKENS_FILE)) return;
+
   const deviceUrn = cfg.deviceUrn || `glv:device:${crypto.randomUUID()}`;
   const deliveryAddress = cfg.deliveryAddress || "";
-  const expires = Math.floor(Date.now() / 1000) + 86400 * 365;
-  const farFutureMs = String(Date.now() + 86400000 * 3650);
+  const existing = fs.existsSync(TOKENS_FILE) ? JSON.parse(fs.readFileSync(TOKENS_FILE, "utf-8")) : {};
 
-  if (deliveryAddress) {
-    const val = typeof deliveryAddress === "string" ? deliveryAddress : encodeURIComponent(JSON.stringify(deliveryAddress));
-    await context.addCookies([
-      { name: "glovo_delivery_address", value: val, domain: ".glovoapp.com", path: "/", expires },
-    ]);
-  }
-  const page = context.pages()[0] || (await context.newPage());
-  await page.goto("https://glovoapp.com/robots.txt", { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {});
-  await page.evaluate(
-    ({ rt, urn, expMs }) => {
-      localStorage.setItem("glovo_refresh_token", JSON.stringify(rt));
-      localStorage.setItem("__storejs_expire_mixin_glovo_refresh_token", expMs);
-      localStorage.setItem("glv_device", JSON.stringify({ fingerprintsExpirationTime: Date.now() + 86400000 * 30, urn }));
-      localStorage.setItem("__storejs_expire_mixin_glv_device", expMs);
-    },
-    { rt: refreshToken, urn: deviceUrn, expMs: farFutureMs }
-  );
-  try { fs.writeFileSync(marker, new Date().toISOString()); } catch {}
+  await ensureSeededInBrowser(context, refreshToken, deviceUrn, deliveryAddress, existing.accessToken || "expired", true);
+  try { fs.writeFileSync(marker, refreshToken); } catch {}
 }
 
 async function launchBrowser() {
@@ -355,11 +383,21 @@ const arg4 = process.argv[6] || "";
       const synced = await syncTokensBack(context, page);
       console.log(JSON.stringify({ ok: true, imported: res, hasToken: !!synced.accessToken, customerId: synced.customerId, exp: synced.exp }));
     } else if (cmd === "refresh") {
+      // Seed from tokens.json if browser profile lost cookies/localStorage
+      if (fs.existsSync(TOKENS_FILE)) {
+        try {
+          const tok = JSON.parse(fs.readFileSync(TOKENS_FILE, "utf-8"));
+          if (tok.refreshToken) {
+            await ensureSeededInBrowser(context, tok.refreshToken, tok.deviceUrn, tok.deliveryAddress, tok.accessToken || "expired");
+          }
+        } catch {}
+      }
       const refreshPromise = page.waitForResponse(
         (r) => r.url().includes("/oauth/refresh") || r.url().includes("/v3/me"),
         { timeout: 35000 }
       ).catch(() => null);
-      await page.goto(`https://glovoapp.com/${loc.lang}/profile/account`, { waitUntil: "domcontentloaded", timeout: 35000 }).catch(() => {});
+      // Use cityBase instead of /profile/account so expired accessToken triggers /oauth/refresh instead of /login redirect
+      await page.goto(cityBase, { waitUntil: "domcontentloaded", timeout: 35000 }).catch(() => {});
       await refreshPromise;
       await page.waitForTimeout(3000);
       const synced = await syncTokensBack(context, page);
